@@ -445,3 +445,29 @@ color: var(--color-default);
 
     visibility:visible;
 }
+
+.google-form-wrapper {
+    width: 100%;
+    max-width: 900px;
+    margin: 0 auto;
+    overflow: hidden;
+    border-radius: 12px;
+    background: #fff;
+}
+
+.google-form-wrapper iframe {
+    display: block;
+    width: 100%;
+    min-height: 950px;
+    border: none;
+}
+
+.form-fallback {
+    text-align: center;
+    margin-bottom: 20px;
+}
+
+.form-fallback a {
+    color: var(--accent-color);
+    font-weight: 600;
+}
