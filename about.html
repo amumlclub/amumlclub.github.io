@@ -33,6 +33,13 @@
     <link href="assets/css/main.css" rel="stylesheet" />
     <link href="assets/css/team.css" rel="stylesheet" />
     <link href="assets/css/lab.css?v=20260814" rel="stylesheet" />
+    <style>
+      .year-picker { display: flex; justify-content: center; align-items: center; gap: 12px; margin-bottom: 40px; }
+      .year-picker label { font-weight: 600; margin: 0; }
+      .year-picker select { min-width: 160px; padding: 10px 14px; border: 1px solid #ccc; border-radius: 8px; background: #fff; color: #222; font: inherit; cursor: pointer; }
+      .year-panel[hidden] { display: none !important; }
+      .year-empty { text-align: center; padding: 30px 0; opacity: 0.75; }
+    </style>
   </head>
 
   <body>
@@ -173,7 +180,7 @@
       <section class="team-directory lab-section">
         <div class="container">
           <div class="section-header">
-    <h2>Our Team - '2025–26'</h2>
+    <h2>Our Team - <span id="year-label">2025–26</span></h2>
     <p>
         Meet the student leadership, core team, and faculty advisors
         shaping the vision and driving the initiatives of the
@@ -181,6 +188,17 @@
     </p>
 </div>
 
+          <div class="year-picker">
+            <label for="team-year">Select year</label>
+            <select id="team-year" autocomplete="off">
+              <option value="2025-26" selected>2025–26</option>
+              <option value="2026-27">2026–27</option>
+              <option value="2027-28">2027–28</option>
+            </select>
+          </div>
+
+          <!-- ===== 2025–26 Team ===== -->
+          <div class="year-panel" data-year="2025-26">
           <div class="core-team-row">
             <!-- President -->
             <div class="member">
@@ -396,6 +414,58 @@
               </div>
             </div>
           </div>
+          </div>
+
+          <!-- ===== 2026–27 Team ===== -->
+          <div class="year-panel" data-year="2026-27" hidden>
+            <p class="year-empty">The 2026–27 team will be announced soon.</p>
+            <div class="core-team-row">
+            <!-- To add a person: copy this card below the comment, fill it in,
+                 and delete the "announced soon" line above.
+
+            <div class="member">
+              <div class="member-card">
+                <img src="assets/img/team/2026-27/NAME.png" alt="Full Name" class="member-img" />
+                <div class="social">
+                  <a href="LINKEDIN_URL" aria-label="Full Name on LinkedIn">
+                    <i class="bi bi-linkedin"></i>
+                  </a>
+                </div>
+              </div>
+              <div class="member-info text-center">
+                <h4>Full Name</h4>
+                <span>President</span>
+              </div>
+            </div>
+            -->
+            </div>
+          </div>
+
+          <!-- ===== 2027–28 Team ===== -->
+          <div class="year-panel" data-year="2027-28" hidden>
+            <p class="year-empty">The 2027–28 team will be announced soon.</p>
+            <div class="core-team-row">
+            <!-- To add a person: copy this card below the comment, fill it in,
+                 and delete the "announced soon" line above.
+
+            <div class="member">
+              <div class="member-card">
+                <img src="assets/img/team/2027-28/NAME.png" alt="Full Name" class="member-img" />
+                <div class="social">
+                  <a href="LINKEDIN_URL" aria-label="Full Name on LinkedIn">
+                    <i class="bi bi-linkedin"></i>
+                  </a>
+                </div>
+              </div>
+              <div class="member-info text-center">
+                <h4>Full Name</h4>
+                <span>President</span>
+              </div>
+            </div>
+            -->
+            </div>
+          </div>
+
         </div>
       </section>
 
@@ -410,6 +480,8 @@
             </p>
           </div>
 
+          <!-- ===== 2025–26 Members ===== -->
+          <div class="year-panel" data-year="2025-26">
           <div class="core-team-row">
             <!-- Technical Team -->
 
@@ -808,6 +880,58 @@
               </div>
             </div>
           </div>
+          </div>
+
+          <!-- ===== 2026–27 Members ===== -->
+          <div class="year-panel" data-year="2026-27" hidden>
+            <p class="year-empty">The 2026–27 members will be announced soon.</p>
+            <div class="core-team-row">
+            <!-- To add a person: copy this card below the comment, fill it in,
+                 and delete the "announced soon" line above.
+
+            <div class="member">
+              <div class="member-card">
+                <img src="assets/img/team/2026-27/NAME.png" alt="Full Name" class="member-img" />
+                <div class="social">
+                  <a href="LINKEDIN_URL" aria-label="Full Name on LinkedIn">
+                    <i class="bi bi-linkedin"></i>
+                  </a>
+                </div>
+              </div>
+              <div class="member-info text-center">
+                <h4>Full Name</h4>
+                <span>Technical Team</span>
+              </div>
+            </div>
+            -->
+            </div>
+          </div>
+
+          <!-- ===== 2027–28 Members ===== -->
+          <div class="year-panel" data-year="2027-28" hidden>
+            <p class="year-empty">The 2027–28 members will be announced soon.</p>
+            <div class="core-team-row">
+            <!-- To add a person: copy this card below the comment, fill it in,
+                 and delete the "announced soon" line above.
+
+            <div class="member">
+              <div class="member-card">
+                <img src="assets/img/team/2027-28/NAME.png" alt="Full Name" class="member-img" />
+                <div class="social">
+                  <a href="LINKEDIN_URL" aria-label="Full Name on LinkedIn">
+                    <i class="bi bi-linkedin"></i>
+                  </a>
+                </div>
+              </div>
+              <div class="member-info text-center">
+                <h4>Full Name</h4>
+                <span>Technical Team</span>
+              </div>
+            </div>
+            -->
+            </div>
+          </div>
+
         </div>
       </section>
     </main>
@@ -894,5 +1018,23 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
     <script src="assets/js/lab.js?v=20260814"></script>
     <script src="assets/js/primary.js?v=20260814"></script>
+    <script>
+      (function () {
+        var select = document.getElementById("team-year");
+        var label = document.getElementById("year-label");
+
+        function showYear() {
+          document.querySelectorAll(".year-panel").forEach(function (panel) {
+            panel.hidden = panel.dataset.year !== select.value;
+          });
+          label.textContent = select.options[select.selectedIndex].text;
+          // Recalculate scroll animations, since the page height has changed
+          if (window.ScrollTrigger) ScrollTrigger.refresh();
+        }
+
+        select.addEventListener("change", showYear);
+        showYear();
+      })();
+    </script>
   </body>
 </html>
