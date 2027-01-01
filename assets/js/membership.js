@@ -1,108 +1,52 @@
 (function () {
   "use strict";
 
-  /**
-   * Membership Form Configuration (Google Apps Script Web App)
-   * Deploy Code.gs as a Web App ("Execute as: Me", "Who has access: Anyone")
-   * and paste its /exec URL below. Leave empty for local Preview Mode.
-   */
+  // Deploy Code.gs as a Web App ("Execute as: Me", "Who has access: Anyone")
+  // and paste its /exec URL below. Leave empty for local Preview Mode.
   const CONFIG = {
     endpoint:
       "https://script.google.com/macros/s/AKfycbyAxE7ekg9Gp_9lx9N18hXFrArGd0Qr0q-bh7YpR7Wv9JHg96VEkjOOR4Dh4t48MdIUrw/exec",
-    maxFileSizeMB: 2,
-    maxCombinedSizeMB: 4,
+    maxFileMB: 2,
+    maxTotalMB: 4,
     allowedTypes: ["image/jpeg", "image/png", "image/webp", "application/pdf"],
     allowedLabel: "JPG, PNG, WEBP, or PDF"
   };
 
   const MB = 1024 * 1024;
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-  const DOC_LABELS = {
-    idCard: "COLLEGE ID CARD",
-    paymentProof: "PAYMENT PROOF"
-  };
+  const DOC_LABELS = { idCard: "COLLEGE ID CARD", paymentProof: "PAYMENT PROOF" };
+  const EXTRA_CODES = [
+    "+971", "+966", "+974", "+965", "+968", "+973", "+880", "+977", "+92",
+    "+93", "+98", "+20", "+234", "+60", "+65", "+61", "+44", "+1", "+49",
+    "+33", "+90", "+81", "+82", "+86"
+  ];
 
   const PHONE_RULES = {
-    "+91": {
-      maxLength: 10,
-      placeholder: "10-digit number",
-      inputMode: "numeric",
-      sanitize: (v) => v.replace(/\D/g, "").slice(0, 10),
-      test: (v) => /^[6-9]\d{9}$/.test(v),
-      emptyMsg: "Enter your 10-digit mobile number.",
-      invalidMsg: "Enter a valid 10-digit Indian mobile number."
-    },
-    other: {
-      maxLength: 16,
-      placeholder: "+Code & number",
-      inputMode: "tel",
-      sanitize: (v) => v.replace(/[^\d+]/g, "").replace(/(?!^)\+/g, "").slice(0, 16),
-      test: (v) => /^\+\d{7,15}$/.test(v),
-      emptyMsg: "Enter your mobile number.",
-      invalidMsg: "Start with + and country code (e.g. +31612345678)."
-    },
-    default: {
-      maxLength: 15,
-      placeholder: "Mobile number",
-      inputMode: "numeric",
-      sanitize: (v) => v.replace(/\D/g, "").slice(0, 15),
-      test: (v) => /^\d{6,15}$/.test(v),
-      emptyMsg: "Enter your mobile number.",
-      invalidMsg: "Enter a valid mobile number (6–15 digits)."
-    }
+    "+91": { max: 10, ph: "10-digit number", mode: "numeric", clean: (v) => v.replace(/\D/g, "").slice(0, 10), test: (v) => /^[6-9]\d{9}$/.test(v), empty: "Enter your 10-digit WhatsApp number.", bad: "Enter a valid 10-digit Indian WhatsApp number." },
+    other: { max: 16, ph: "+Code & number", mode: "tel", clean: (v) => v.replace(/[^\d+]/g, "").replace(/(?!^)\+/g, "").slice(0, 16), test: (v) => /^\+\d{7,15}$/.test(v), empty: "Enter your WhatsApp number.", bad: "Start with + and country code (e.g. +31612345678)." },
+    default: { max: 15, ph: "WhatsApp number", mode: "numeric", clean: (v) => v.replace(/\D/g, "").slice(0, 15), test: (v) => /^\d{6,15}$/.test(v), empty: "Enter your WhatsApp number.", bad: "Enter a valid WhatsApp number (6–15 digits)." }
   };
 
-  const getPhoneRule = (code) => PHONE_RULES[code] || PHONE_RULES.default;
+  const phoneRule = (code) => PHONE_RULES[code] || PHONE_RULES.default;
+  const formatBytes = (b) => (b < 1024 ? `${b} B` : b < MB ? `${(b / 1024).toFixed(1)} KB` : `${(b / MB).toFixed(2)} MB`);
+  const isUrl = (v) => { try { return /^https?:$/.test(new URL(v).protocol); } catch { return false; } };
 
-  function formatBytes(bytes) {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < MB) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / MB).toFixed(2)} MB`;
-  }
-
-  function isValidUrl(value) {
-    try {
-      const { protocol } = new URL(value);
-      return protocol === "https:" || protocol === "http:";
-    } catch {
-      return false;
-    }
-  }
-
-  function fileToBase64(file) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const str = String(reader.result || "");
-        resolve(str.slice(str.indexOf(",") + 1));
-      };
-      reader.onerror = () => reject(new Error(`Could not read file: ${file.name}`));
-      reader.readAsDataURL(file);
-    });
-  }
+  const toBase64 = (file) => new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || "").replace(/^.*,/, ""));
+    r.onerror = () => reject(new Error(`Could not read file: ${file.name}`));
+    r.readAsDataURL(file);
+  });
 
   async function copyText(text) {
     if (navigator.clipboard && window.isSecureContext) {
-      try {
-        await navigator.clipboard.writeText(text);
-        return true;
-      } catch {
-        // Fall through to legacy copy
-      }
+      try { await navigator.clipboard.writeText(text); return true; } catch { /* fallback */ }
     }
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    ta.setAttribute("readonly", "");
+    const ta = Object.assign(document.createElement("textarea"), { value: text, readOnly: true });
     ta.style.cssText = "position:fixed;left:-9999px";
     document.body.appendChild(ta);
     ta.select();
-    let ok = false;
-    try {
-      ok = document.execCommand("copy");
-    } finally {
-      ta.remove();
-    }
-    return ok;
+    try { return document.execCommand("copy"); } finally { ta.remove(); }
   }
 
   function init() {
@@ -114,69 +58,205 @@
     const submitBtn = $("submitMembershipBtn");
     const submitLabel = submitBtn?.querySelector(".btn-text");
     const formAlert = $("formAlert");
-    const receiptList = $("receiptSummary");
     const countrySelect = $("countryCode");
     const mobileInput = $("mobile");
     const courseSelect = $("course");
     const otherField = $("otherCourseField");
     const otherInput = $("otherCourse");
-
     const modal = $("filePreviewModal");
-    const modalLabel = $("fileModalLabel");
-    const modalTitle = $("fileModalTitle");
-    const modalOpen = $("fileModalOpenTab");
-    const modalClose = $("fileModalClose");
     const modalImg = $("fileModalImage");
     const modalFrame = $("fileModalFrame");
+    const modalClose = $("fileModalClose");
 
     const files = new Map();
-    const objectUrls = new Map();
-    let restoreFocusEl = null;
+    const urls = new Map();
+    let restoreFocus = null;
+
+    // Populate international country codes + Other
+    if (countrySelect) {
+      [...EXTRA_CODES.map((c) => [c, c]), ["other", "Other"]].forEach(([val, label]) =>
+        countrySelect.add(new Option(label, val))
+      );
+    }
 
     const wrapOf = (el) => el?.closest(".app-field, .app-check-wrap");
     const getFile = (id) => files.get(id) || $(id)?.files?.[0] || null;
+    const setAlert = (msg) => { formAlert.textContent = msg || ""; formAlert.hidden = !msg; };
+    const revokeUrl = (id) => { if (urls.has(id)) { URL.revokeObjectURL(urls.get(id)); urls.delete(id); } };
 
-    function setError(el, message) {
+    function setError(el, msg) {
       const wrap = wrapOf(el);
-      const errEl = wrap?.querySelector(".field-error");
-      wrap?.classList.toggle("is-invalid", Boolean(message));
-      if (errEl) {
-        errEl.textContent = message || "";
-        errEl.hidden = !message;
-      }
+      const err = wrap?.querySelector(".field-error");
+      wrap?.classList.toggle("is-invalid", Boolean(msg));
+      if (err) { err.textContent = msg || ""; err.hidden = !msg; }
     }
 
-    function setAlert(message) {
-      if (!formAlert) return;
-      formAlert.textContent = message || "";
-      formAlert.hidden = !message;
+    function showView(isConfirmation) {
+      form.hidden = isConfirmation;
+      confirmation.hidden = !isConfirmation;
+      (isConfirmation ? confirmation : form).scrollIntoView({ behavior: "smooth", block: isConfirmation ? "center" : "start" });
     }
 
-    function revokeUrl(id) {
-      const url = objectUrls.get(id);
-      if (url) {
-        URL.revokeObjectURL(url);
-        objectUrls.delete(id);
-      }
+    // ---- File preview modal ----
+    function openPreview(id) {
+      const file = files.get(id);
+      const url = urls.get(id);
+      if (!file || !url) return;
+
+      restoreFocus = document.activeElement;
+      const label = DOC_LABELS[id] || "DOCUMENT PREVIEW";
+      $("fileModalLabel").textContent = label;
+      $("fileModalTitle").textContent = `${file.name} · ${formatBytes(file.size)}`;
+      $("fileModalOpenTab").href = url;
+
+      const isImg = file.type.startsWith("image/");
+      modalImg.hidden = !isImg;
+      modalFrame.hidden = isImg;
+      if (isImg) { modalFrame.removeAttribute("src"); modalImg.src = url; modalImg.alt = `${label}: ${file.name}`; }
+      else { modalImg.removeAttribute("src"); modalFrame.src = url; }
+
+      modal.hidden = false;
+      document.body.classList.add("modal-open");
+      modalClose?.focus();
     }
 
-    function toggleFormView(showConfirmation) {
-      form.hidden = showConfirmation;
-      if (confirmation) confirmation.hidden = !showConfirmation;
-      const target = showConfirmation ? confirmation : form;
-      target?.scrollIntoView({ behavior: "smooth", block: showConfirmation ? "center" : "start" });
+    function closePreview() {
+      if (modal.hidden) return;
+      modal.hidden = true;
+      document.body.classList.remove("modal-open");
+      [modalImg, modalFrame].forEach((el) => { el.hidden = true; el.removeAttribute("src"); });
+      restoreFocus?.focus?.();
+      restoreFocus = null;
     }
 
+    modal.addEventListener("click", (e) => { if (e.target.closest('[data-close-modal="true"]')) closePreview(); });
+    modalClose.addEventListener("click", closePreview);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePreview(); });
+
+    // ---- Upload zones ----
+    function renderPreview(zone, id, file) {
+      revokeUrl(id);
+      const thumb = zone.querySelector(".upload-thumb");
+      const pdfIcon = zone.querySelector(".upload-file-icon");
+      zone.classList.toggle("has-file", Boolean(file));
+      zone.querySelector(".upload-preview").hidden = !file;
+
+      if (!file) { thumb.hidden = pdfIcon.hidden = true; thumb.removeAttribute("src"); return; }
+
+      const url = URL.createObjectURL(file);
+      const isImg = file.type.startsWith("image/");
+      urls.set(id, url);
+      zone.querySelector(".upload-file-name").textContent = file.name;
+      zone.querySelector(".upload-file-meta").textContent = `${isImg ? "Image" : "PDF"} · ${formatBytes(file.size)} · Click to view`;
+      thumb.hidden = !isImg;
+      pdfIcon.hidden = isImg;
+      if (isImg) { thumb.src = url; thumb.alt = `${file.name} preview`; } else { thumb.removeAttribute("src"); }
+    }
+
+    function validateFile(id) {
+      const input = $(id);
+      const file = getFile(id);
+      if (!file) return setError(input, "Please attach this document."), false;
+      if (!CONFIG.allowedTypes.includes(file.type)) return setError(input, `Unsupported format. Upload ${CONFIG.allowedLabel}.`), false;
+      if (file.size > CONFIG.maxFileMB * MB) return setError(input, `File is ${formatBytes(file.size)}. Maximum size is ${CONFIG.maxFileMB} MB.`), false;
+      return setError(input, ""), true;
+    }
+
+    form.querySelectorAll(".upload-zone").forEach((zone) => {
+      const input = zone.querySelector('input[type="file"]');
+      const { id } = input;
+      const accept = (file) => {
+        if (!file) return;
+        files.set(id, file);
+        try { const dt = new DataTransfer(); dt.items.add(file); input.files = dt.files; } catch { /* Map fallback */ }
+        renderPreview(zone, id, file);
+        validateFile(id);
+      };
+
+      input.addEventListener("change", () => accept(input.files?.[0]));
+      zone.querySelector(".upload-open-btn").addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); openPreview(id); });
+      zone.querySelector(".upload-remove").addEventListener("click", (e) => {
+        e.preventDefault(); e.stopPropagation();
+        files.delete(id); input.value = "";
+        renderPreview(zone, id, null); setError(input, "");
+      });
+      ["dragenter", "dragover"].forEach((t) => zone.addEventListener(t, (e) => { e.preventDefault(); zone.classList.add("is-dragover"); }));
+      ["dragleave", "dragend", "drop"].forEach((t) => zone.addEventListener(t, (e) => { e.preventDefault(); zone.classList.remove("is-dragover"); }));
+      zone.addEventListener("drop", (e) => accept(e.dataTransfer?.files?.[0]));
+    });
+
+    // ---- Dynamic controls ----
+    function syncMobile() {
+      const r = phoneRule(countrySelect?.value);
+      mobileInput.maxLength = r.max;
+      mobileInput.placeholder = r.ph;
+      mobileInput.inputMode = r.mode;
+      const cleaned = r.clean(mobileInput.value);
+      if (mobileInput.value !== cleaned) mobileInput.value = cleaned;
+    }
+
+    function syncOtherCourse(focus) {
+      const isOther = courseSelect.value === "Other";
+      otherField.hidden = !isOther;
+      otherInput.required = isOther;
+      if (isOther) { if (focus) otherInput.focus(); }
+      else { otherInput.value = ""; setError(otherInput, ""); }
+    }
+
+    mobileInput.addEventListener("input", syncMobile);
+    countrySelect?.addEventListener("change", () => {
+      syncMobile();
+      if (mobileInput.value.trim() || wrapOf(mobileInput)?.classList.contains("is-invalid")) validateField("mobile");
+    });
+    courseSelect.addEventListener("change", () => syncOtherCourse(true));
+    syncOtherCourse(false);
+
+    // ---- Validation ----
+    const validators = {
+      fullName: (v) => (!v ? "Enter your full name." : v.length < 2 ? "Name must be at least 2 characters." : ""),
+      email: (v) => (!v ? "Enter your email address." : !EMAIL_RE.test(v) ? "Enter a valid email address." : ""),
+      mobile: (v) => { const r = phoneRule(countrySelect?.value); return !v ? r.empty : !r.test(v) ? r.bad : ""; },
+      course: (v) => (!v ? "Select your course." : ""),
+      otherCourse: (v) => (courseSelect.value !== "Other" ? "" : !v ? "Please specify your course or degree." : v.length < 2 ? "Enter at least 2 characters." : ""),
+      branch: (v) => (!v ? "Enter your branch or department." : v.length < 2 ? "Enter at least 2 characters." : ""),
+      year: (v) => (!v ? "Select your year of study." : ""),
+      enrollment: (v) => (!v ? "Enter your enrollment number." : v.length < 4 ? "Enrollment number looks too short." : ""),
+      faculty: (v) => (!v ? "Enter your faculty number." : v.length < 4 ? "Faculty number looks too short." : ""),
+      profileUrl: (v) => (v && !isUrl(v) ? "Include https:// (e.g. https://github.com/username)." : ""),
+      idCard: null,
+      paymentProof: null,
+      declaration: (_, el) => (el.checked ? "" : "Please confirm your details before submitting.")
+    };
+
+    const fieldOrder = Object.keys(validators);
+    const validateField = (id) => {
+      const el = $(id);
+      if (el.type === "file") return validateFile(id);
+      const msg = validators[id](el.value.trim(), el);
+      setError(el, msg);
+      return !msg;
+    };
+
+    fieldOrder.forEach((id) => {
+      const el = $(id);
+      if (el.type === "file") return;
+      const evt = el.tagName === "SELECT" || el.type === "checkbox" ? "change" : "input";
+      el.addEventListener(evt, () => { if (wrapOf(el)?.classList.contains("is-invalid")) validateField(id); });
+      el.addEventListener("blur", () => { if (el.value.trim() || el.checked) validateField(id); });
+    });
+
+    // ---- Receipt & reset ----
     function getValues() {
       const code = countrySelect?.value || "+91";
-      const rawMobile = mobileInput.value.trim();
-      const courseRaw = courseSelect.value;
-      const otherRaw = otherInput?.value.trim() || "";
+      const rawPhone = mobileInput.value.trim();
+      const course = courseSelect.value;
+      const other = otherInput.value.trim();
       return {
         fullName: $("fullName").value.trim(),
         email: $("email").value.trim(),
-        mobile: code === "other" ? rawMobile : `${code} ${rawMobile}`,
-        course: courseRaw === "Other" && otherRaw ? `Other (${otherRaw})` : courseRaw,
+        mobile: code === "other" ? rawPhone : `${code} ${rawPhone}`,
+        course: course === "Other" && other ? `Other (${other})` : course,
+        branch: $("branch").value.trim(),
         year: $("year").value,
         enrollment: $("enrollment").value.trim().toUpperCase(),
         faculty: $("faculty").value.trim().toUpperCase(),
@@ -186,287 +266,49 @@
       };
     }
 
-    // ---- File preview modal ----
-    function openPreview(id) {
-      const file = files.get(id);
-      const url = objectUrls.get(id);
-      if (!file || !url || !modal) return;
-
-      restoreFocusEl = document.activeElement;
-      const label = DOC_LABELS[id] || "DOCUMENT PREVIEW";
-      modalLabel.textContent = label;
-      modalTitle.textContent = `${file.name} · ${formatBytes(file.size)}`;
-      modalOpen.href = url;
-
-      const isImage = file.type.startsWith("image/");
-      modalImg.hidden = !isImage;
-      modalFrame.hidden = isImage;
-      if (isImage) {
-        modalFrame.removeAttribute("src");
-        modalImg.src = url;
-        modalImg.alt = `${label}: ${file.name}`;
-      } else {
-        modalImg.removeAttribute("src");
-        modalFrame.src = url;
-      }
-
-      modal.hidden = false;
-      document.body.classList.add("modal-open");
-      modalClose?.focus();
-    }
-
-    function closePreview() {
-      if (!modal || modal.hidden) return;
-      modal.hidden = true;
-      document.body.classList.remove("modal-open");
-      modalImg.hidden = true;
-      modalImg.removeAttribute("src");
-      modalFrame.hidden = true;
-      modalFrame.removeAttribute("src");
-      restoreFocusEl?.focus?.();
-      restoreFocusEl = null;
-    }
-
-    modal?.addEventListener("click", (e) => {
-      if (e.target.closest('[data-close-modal="true"]')) closePreview();
-    });
-    modalClose?.addEventListener("click", closePreview);
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closePreview();
-    });
-
-    // ---- Upload zones ----
-    function renderPreview(zone, id, file) {
-      revokeUrl(id);
-      const preview = zone.querySelector(".upload-preview");
-      const thumb = zone.querySelector(".upload-thumb");
-      const pdfIcon = zone.querySelector(".upload-file-icon");
-
-      zone.classList.toggle("has-file", Boolean(file));
-      preview.hidden = !file;
-
-      if (!file) {
-        thumb.hidden = true;
-        thumb.removeAttribute("src");
-        pdfIcon.hidden = true;
-        return;
-      }
-
-      const url = URL.createObjectURL(file);
-      objectUrls.set(id, url);
-
-      const isImage = file.type.startsWith("image/");
-      zone.querySelector(".upload-file-name").textContent = file.name;
-      zone.querySelector(".upload-file-meta").textContent =
-        `${isImage ? "Image" : "PDF"} · ${formatBytes(file.size)} · Click to view`;
-
-      thumb.hidden = !isImage;
-      pdfIcon.hidden = isImage;
-      if (isImage) {
-        thumb.src = url;
-        thumb.alt = `${file.name} preview`;
-      } else {
-        thumb.removeAttribute("src");
-      }
-    }
-
-    function validateFile(id) {
-      const input = $(id);
-      const file = getFile(id);
-      if (!file) return setError(input, "Please attach this document."), false;
-      if (!CONFIG.allowedTypes.includes(file.type)) {
-        return setError(input, `Unsupported format. Upload ${CONFIG.allowedLabel}.`), false;
-      }
-      if (file.size > CONFIG.maxFileSizeMB * MB) {
-        return (
-          setError(input, `File is ${formatBytes(file.size)}. Maximum size is ${CONFIG.maxFileSizeMB} MB.`),
-          false
-        );
-      }
-      return setError(input, ""), true;
-    }
-
-    form.querySelectorAll(".upload-zone").forEach((zone) => {
-      const input = zone.querySelector('input[type="file"]');
-      const { id } = input;
-
-      function accept(file) {
-        if (!file) return;
-        files.set(id, file);
-        try {
-          const dt = new DataTransfer();
-          dt.items.add(file);
-          input.files = dt.files;
-        } catch {
-          // Fallback uses `files` Map
-        }
-        renderPreview(zone, id, file);
-        validateFile(id);
-      }
-
-      input.addEventListener("change", () => accept(input.files?.[0]));
-      zone.querySelector(".upload-open-btn")?.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openPreview(id);
-      });
-      zone.querySelector(".upload-remove")?.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        files.delete(id);
-        input.value = "";
-        renderPreview(zone, id, null);
-        setError(input, "");
-      });
-
-      ["dragenter", "dragover"].forEach((evt) =>
-        zone.addEventListener(evt, (e) => {
-          e.preventDefault();
-          zone.classList.add("is-dragover");
-        })
-      );
-      ["dragleave", "dragend", "drop"].forEach((evt) =>
-        zone.addEventListener(evt, (e) => {
-          e.preventDefault();
-          zone.classList.remove("is-dragover");
-        })
-      );
-      zone.addEventListener("drop", (e) => accept(e.dataTransfer?.files?.[0]));
-    });
-
-    // ---- Dynamic controls ----
-    function syncMobile() {
-      const rule = getPhoneRule(countrySelect?.value);
-      mobileInput.maxLength = rule.maxLength;
-      mobileInput.placeholder = rule.placeholder;
-      mobileInput.inputMode = rule.inputMode;
-      const cleaned = rule.sanitize(mobileInput.value);
-      if (mobileInput.value !== cleaned) mobileInput.value = cleaned;
-    }
-
-    function syncOtherCourse(shouldFocus) {
-      const isOther = courseSelect.value === "Other";
-      otherField.hidden = !isOther;
-      otherInput.required = isOther;
-      if (isOther) {
-        if (shouldFocus) otherInput.focus();
-      } else {
-        otherInput.value = "";
-        setError(otherInput, "");
-      }
-    }
-
-    mobileInput.addEventListener("input", syncMobile);
-    countrySelect?.addEventListener("change", () => {
-      syncMobile();
-      if (mobileInput.value.trim() || wrapOf(mobileInput)?.classList.contains("is-invalid")) {
-        validateField("mobile");
-      }
-    });
-    courseSelect.addEventListener("change", () => syncOtherCourse(true));
-    syncOtherCourse(false);
-
-    // ---- Validation ----
-    const validators = {
-      fullName: (v) =>
-        !v ? "Enter your full name." : v.length < 2 ? "Name must be at least 2 characters." : "",
-      email: (v) =>
-        !v ? "Enter your email address." : !EMAIL_RE.test(v) ? "Enter a valid email address." : "",
-      mobile: (v) => {
-        const rule = getPhoneRule(countrySelect?.value);
-        return !v ? rule.emptyMsg : !rule.test(v) ? rule.invalidMsg : "";
-      },
-      course: (v) => (!v ? "Select your course." : ""),
-      otherCourse: (v) =>
-        courseSelect.value !== "Other"
-          ? ""
-          : !v
-            ? "Please specify your course, degree, or branch."
-            : v.length < 2
-              ? "Enter at least 2 characters."
-              : "",
-      year: (v) => (!v ? "Select your year of study." : ""),
-      enrollment: (v) =>
-        !v ? "Enter your enrollment number." : v.length < 4 ? "Enrollment number looks too short." : "",
-      faculty: (v) =>
-        !v ? "Enter your faculty number." : v.length < 4 ? "Faculty number looks too short." : "",
-      profileUrl: (v) =>
-        v && !isValidUrl(v) ? "Include https:// (e.g. https://github.com/username)." : "",
-      idCard: () => null,
-      paymentProof: () => null,
-      declaration: (_, el) => (el.checked ? "" : "Please confirm your details before submitting.")
-    };
-
-    const fieldOrder = Object.keys(validators);
-
-    function validateField(id) {
-      const el = $(id);
-      if (el.type === "file") return validateFile(id);
-      const msg = validators[id](el.value.trim(), el);
-      setError(el, msg);
-      return !msg;
-    }
-
-    fieldOrder.forEach((id) => {
-      const el = $(id);
-      if (el.type === "file") return;
-      const evt = el.tagName === "SELECT" || el.type === "checkbox" ? "change" : "input";
-      el.addEventListener(evt, () => {
-        if (wrapOf(el)?.classList.contains("is-invalid")) validateField(id);
-      });
-      el.addEventListener("blur", () => {
-        if (el.value.trim() || (el.type === "checkbox" && el.checked)) validateField(id);
-      });
-    });
-
-    // ---- Confirmation & reset ----
-    function renderConfirmation(isPreview, values, idFile, paymentFile) {
+    function renderConfirmation(isPreview, v, idFile, payFile) {
       const badge = $("confirmationBadge");
       badge.textContent = isPreview ? "PREVIEW MODE · NOT SENT" : "SUBMITTED";
       badge.classList.toggle("is-preview", isPreview);
-      $("confirmationHeading").textContent = isPreview
-        ? "Application Validated."
-        : "Application Received.";
+      $("confirmationHeading").textContent = isPreview ? "Application Validated." : "Application Received.";
       $("confirmationCopy").textContent = isPreview
         ? "All fields and documents passed client-side checks. No endpoint is connected yet, so nothing was sent."
         : "Thank you for applying to the AMU Machine Learning Club. Shortlisted candidates will be contacted via email.";
 
       const rows = [
-        ["Name", values.fullName],
-        ["Email", values.email],
-        ["Mobile", values.mobile],
-        ["Program", `${values.course} · ${values.year}`],
-        ["Enrollment", values.enrollment],
-        ["Faculty No.", values.faculty],
+        ["Name", v.fullName],
+        ["Email", v.email],
+        ["Phone (WhatsApp)", v.mobile],
+        ["Program", `${v.course} · ${v.year}`],
+        ["Branch", v.branch],
+        ["Enrollment", v.enrollment],
+        ["Faculty No.", v.faculty],
         ["ID Card", `${idFile.name} (${formatBytes(idFile.size)})`, "idCard"],
-        ["Payment Proof", `${paymentFile.name} (${formatBytes(paymentFile.size)})`, "paymentProof"]
+        ["Payment Proof", `${payFile.name} (${formatBytes(payFile.size)})`, "paymentProof"],
+        ...(v.utrId ? [["UTR / Ref.", v.utrId]] : []),
+        ...(v.profileUrl ? [["Profile", v.profileUrl]] : [])
       ];
-      if (values.utrId) rows.push(["UTR / Ref.", values.utrId]);
-      if (values.profileUrl) rows.push(["Profile", values.profileUrl]);
 
-      receiptList.innerHTML = "";
+      const list = $("receiptSummary");
+      list.innerHTML = "";
       rows.forEach(([label, text, fileId]) => {
         const dt = document.createElement("dt");
         dt.textContent = label;
         const dd = document.createElement("dd");
-        if (fileId && objectUrls.has(fileId)) {
+        if (fileId && urls.has(fileId)) {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "receipt-file-link";
           btn.textContent = text;
-          const icon = document.createElement("i");
-          icon.className = "bi bi-box-arrow-up-right";
-          icon.setAttribute("aria-hidden", "true");
-          btn.appendChild(icon);
+          btn.insertAdjacentHTML("beforeend", '<i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>');
           btn.addEventListener("click", () => openPreview(fileId));
           dd.appendChild(btn);
         } else {
           dd.textContent = text;
         }
-        receiptList.append(dt, dd);
+        list.append(dt, dd);
       });
-
-      toggleFormView(true);
+      showView(true);
     }
 
     function resetAll() {
@@ -475,82 +317,58 @@
       syncMobile();
       syncOtherCourse(false);
       files.clear();
-      form.querySelectorAll(".upload-zone").forEach((zone) =>
-        renderPreview(zone, zone.querySelector('input[type="file"]').id, null)
-      );
+      form.querySelectorAll(".upload-zone").forEach((z) => renderPreview(z, z.querySelector('input[type="file"]').id, null));
       form.querySelectorAll(".is-invalid").forEach((n) => n.classList.remove("is-invalid"));
-      form.querySelectorAll(".field-error").forEach((n) => {
-        n.textContent = "";
-        n.hidden = true;
-      });
+      form.querySelectorAll(".field-error").forEach((n) => { n.textContent = ""; n.hidden = true; });
       setAlert("");
     }
 
-    function setBusy(busy) {
+    const setBusy = (busy) => {
       submitBtn.disabled = busy;
       submitBtn.classList.toggle("is-busy", busy);
       if (submitLabel) submitLabel.textContent = busy ? "Submitting..." : "Submit Application";
-    }
+    };
 
     // ---- Submit ----
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       setAlert("");
-
-      const invalidIds = fieldOrder.filter((id) => !validateField(id));
-      if (invalidIds.length) {
+      const invalid = fieldOrder.filter((id) => !validateField(id));
+      if (invalid.length) {
         setAlert("Please review the highlighted fields before submitting.");
-        const el = $(invalidIds[0]);
+        const el = $(invalid[0]);
         el?.scrollIntoView({ behavior: "smooth", block: "center" });
         el?.focus?.({ preventScroll: true });
         return;
       }
 
       const idFile = getFile("idCard");
-      const paymentFile = getFile("paymentProof");
-      const totalBytes = idFile.size + paymentFile.size;
-      if (totalBytes > CONFIG.maxCombinedSizeMB * MB) {
-        setAlert(
-          `Combined attachments are ${formatBytes(totalBytes)}. Keep total under ${CONFIG.maxCombinedSizeMB} MB so the email submits reliably.`
-        );
+      const payFile = getFile("paymentProof");
+      const total = idFile.size + payFile.size;
+      if (total > CONFIG.maxTotalMB * MB) {
+        setAlert(`Combined attachments are ${formatBytes(total)}. Keep total under ${CONFIG.maxTotalMB} MB so the email submits reliably.`);
         return;
       }
 
       const values = getValues();
-      if (!CONFIG.endpoint) {
-        renderConfirmation(true, values, idFile, paymentFile);
-        return;
-      }
+      if (!CONFIG.endpoint) return renderConfirmation(true, values, idFile, payFile);
 
       setBusy(true);
       try {
-        const [idBase64, paymentBase64] = await Promise.all([
-          fileToBase64(idFile),
-          fileToBase64(paymentFile)
-        ]);
-
-        const body = JSON.stringify({
-          ...values,
-          idCard: { name: idFile.name, type: idFile.type, base64: idBase64 },
-          paymentProof: { name: paymentFile.name, type: paymentFile.type, base64: paymentBase64 }
-        });
-
-        // text/plain keeps this a CORS simple request (no OPTIONS preflight for Apps Script)
+        const [idB64, payB64] = await Promise.all([toBase64(idFile), toBase64(payFile)]);
         const res = await fetch(CONFIG.endpoint, {
           method: "POST",
           redirect: "follow",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body
+          headers: { "Content-Type": "text/plain;charset=utf-8" }, // CORS simple request for Apps Script
+          body: JSON.stringify({
+            ...values,
+            idCard: { name: idFile.name, type: idFile.type, base64: idB64 },
+            paymentProof: { name: payFile.name, type: payFile.type, base64: payB64 }
+          })
         });
         const result = await res.json().catch(() => null);
-
-        if (!res.ok || !result || result.ok !== true) {
-          throw new Error(
-            result?.error || result?.message || `Submission failed (HTTP ${res.status}). Please try again.`
-          );
-        }
-
-        renderConfirmation(false, values, idFile, paymentFile);
+        if (!res.ok || result?.ok !== true) throw new Error(result?.error || result?.message || `Submission failed (HTTP ${res.status}).`);
+        renderConfirmation(false, values, idFile, payFile);
       } catch (err) {
         setAlert(err?.message || "Could not submit your application right now. Please try again.");
         console.error("Membership form submission failed:", err);
@@ -559,31 +377,35 @@
       }
     });
 
-    $("resetMembershipBtn")?.addEventListener("click", resetAll);
-    $("editApplicationBtn")?.addEventListener("click", () => toggleFormView(false));
-    $("newApplicationBtn")?.addEventListener("click", () => {
-      resetAll();
-      toggleFormView(false);
+    $("resetMembershipBtn").addEventListener("click", resetAll);
+    $("editApplicationBtn").addEventListener("click", () => showView(false));
+    $("newApplicationBtn").addEventListener("click", () => { resetAll(); showView(false); });
+
+    // ---- Payment QR toggle ----
+    const qrBtn = $("toggleQrBtn");
+    const qrBox = $("qrContainer");
+    qrBtn?.addEventListener("click", () => {
+      const open = qrBox.hidden;
+      qrBox.hidden = !open;
+      qrBtn.setAttribute("aria-expanded", String(open));
+      $("toggleQrTitle").textContent = open ? "Hide Payment QR" : "Show Payment QR";
+      qrBtn.querySelector("small").textContent = open ? "Click to collapse" : "Click to reveal scannable code";
     });
 
     // ---- Copy UPI ID ----
     const copyBtn = $("copyUpiBtn");
-    const upiEl = $("upiIdText");
-    if (copyBtn && upiEl) {
-      const label = copyBtn.querySelector("span");
-      const icon = copyBtn.querySelector("i");
+    if (copyBtn) {
       let timer;
-
       copyBtn.addEventListener("click", async () => {
-        if (!(await copyText(upiEl.textContent.trim()))) return;
+        if (!(await copyText($("upiIdText").textContent.trim()))) return;
         copyBtn.classList.add("is-copied");
-        label.textContent = "Copied";
-        icon.className = "bi bi-check2";
+        copyBtn.querySelector("span").textContent = "Copied";
+        copyBtn.querySelector("i").className = "bi bi-check2";
         clearTimeout(timer);
         timer = setTimeout(() => {
           copyBtn.classList.remove("is-copied");
-          label.textContent = "Copy";
-          icon.className = "bi bi-copy";
+          copyBtn.querySelector("span").textContent = "Copy";
+          copyBtn.querySelector("i").className = "bi bi-copy";
         }, 1800);
       });
     }
