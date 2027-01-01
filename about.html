@@ -34,9 +34,12 @@
     <link href="assets/css/team.css" rel="stylesheet" />
     <link href="assets/css/lab.css?v=20260814" rel="stylesheet" />
     <style>
-      .year-picker { display: flex; justify-content: center; align-items: center; gap: 12px; margin-bottom: 40px; }
-      .year-picker label { font-weight: 600; margin: 0; }
-      .year-picker select { min-width: 160px; padding: 10px 14px; border: 1px solid #ccc; border-radius: 8px; background: #fff; color: #222; font: inherit; cursor: pointer; }
+      .year-toggle { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-bottom: 40px; }
+      .year-toggle button { padding: 10px 24px; border: 1px solid rgba(255,255,255,0.18); border-radius: 999px; background: #131822; color: #f5f7fa; font: inherit; font-weight: 600; cursor: pointer; transition: background 0.2s, color 0.2s, border-color 0.2s; }
+      .year-toggle button small { margin-left: 6px; font-size: 0.75em; font-weight: 400; opacity: 0.8; }
+      .year-toggle button:hover { border-color: #d4a84b; }
+      .year-toggle button[aria-pressed="true"] { background: #d4a84b; border-color: #d4a84b; color: #0b0e14; }
+      .year-toggle button:focus-visible { outline: 2px solid #d4a84b; outline-offset: 3px; }
       .year-panel[hidden] { display: none !important; }
       .year-empty { text-align: center; padding: 30px 0; opacity: 0.75; }
     </style>
@@ -188,13 +191,10 @@
     </p>
 </div>
 
-          <div class="year-picker">
-            <label for="team-year">Select year</label>
-            <select id="team-year" autocomplete="off">
-              <option value="2025-26" selected>2025–26</option>
-              <option value="2026-27">2026–27</option>
-              <option value="2027-28">2027–28</option>
-            </select>
+          <div class="year-toggle" role="group" aria-label="Select team year">
+            <button type="button" data-year="2025-26" aria-pressed="true">2025–26</button>
+            <button type="button" data-year="2026-27" aria-pressed="false">2026–27</button>
+            <button type="button" data-year="2027-28" aria-pressed="false">2027–28 <small>Coming soon</small></button>
           </div>
 
           <!-- ===== 2025–26 Team ===== -->
@@ -443,7 +443,7 @@
 
           <!-- ===== 2027–28 Team ===== -->
           <div class="year-panel" data-year="2027-28" hidden>
-            <p class="year-empty">The 2027–28 team will be announced soon.</p>
+            <p class="year-empty">Coming soon</p>
             <div class="core-team-row">
             <!-- To add a person: copy this card below the comment, fill it in,
                  and delete the "announced soon" line above.
@@ -909,7 +909,7 @@
 
           <!-- ===== 2027–28 Members ===== -->
           <div class="year-panel" data-year="2027-28" hidden>
-            <p class="year-empty">The 2027–28 members will be announced soon.</p>
+            <p class="year-empty">Coming soon</p>
             <div class="core-team-row">
             <!-- To add a person: copy this card below the comment, fill it in,
                  and delete the "announced soon" line above.
@@ -1020,20 +1020,25 @@
     <script src="assets/js/primary.js?v=20260814"></script>
     <script>
       (function () {
-        var select = document.getElementById("team-year");
+        var buttons = document.querySelectorAll(".year-toggle button");
         var label = document.getElementById("year-label");
 
-        function showYear() {
-          document.querySelectorAll(".year-panel").forEach(function (panel) {
-            panel.hidden = panel.dataset.year !== select.value;
+        function showYear(button) {
+          var year = button.dataset.year;
+          buttons.forEach(function (b) {
+            b.setAttribute("aria-pressed", b === button ? "true" : "false");
           });
-          label.textContent = select.options[select.selectedIndex].text;
+          document.querySelectorAll(".year-panel").forEach(function (panel) {
+            panel.hidden = panel.dataset.year !== year;
+          });
+          label.textContent = button.firstChild.textContent.trim();
           // Recalculate scroll animations, since the page height has changed
           if (window.ScrollTrigger) ScrollTrigger.refresh();
         }
 
-        select.addEventListener("change", showYear);
-        showYear();
+        buttons.forEach(function (b) {
+          b.addEventListener("click", function () { showYear(b); });
+        });
       })();
     </script>
   </body>
